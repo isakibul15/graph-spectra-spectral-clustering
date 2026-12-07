@@ -1,0 +1,633 @@
+
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=22mm]{geometry}
+\usepackage{booktabs,amsmath,amssymb,hyperref,float,graphicx}
+
+\hypersetup{
+    hidelinks,
+    pdftitle={Homework 4: Graph Spectra}
+}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\setlength{\parskip}{3pt}
+
+\graphicspath{{../outputs/}}
+
+\title{ID2222 Data Mining\\[3pt]
+\large Homework 4: Graph Spectra -- Spectral Clustering
+using the K-Eigenvector Algorithm}
+
+\author{
+    Md Ahsanul Karim\\
+    \texttt{makari@kth.se}
+    \and
+    Md Sakibul Islam\\
+    \texttt{msis3@kth.se}
+}
+
+\date{7 December 2026}
+
+\begin{document}
+
+\maketitle
+
+% --------------------------------------------------
+\section{Introduction}
+
+In this homework we implement the spectral clustering
+algorithm of Ng, Jordan and Weiss~\cite{ng2001} and
+test it on two graphs. Spectral clustering finds
+communities in a network by looking at the eigenvalues
+and eigenvectors of matrices built from the graph.
+
+The first dataset is a real network of relationships
+between physicians in four towns in Illinois. The
+second is a synthetic graph. For each one we estimate
+the number of communities with the eigengap heuristic
+and then cluster the nodes in the spectral embedding
+space.
+
+Everything is written in Python, using NumPy, SciPy,
+scikit-learn, NetworkX and Matplotlib.
+
+% --------------------------------------------------
+\section{Methodology}
+
+\subsection{Graph Construction}
+
+Both datasets come as comma-separated edge lists, where
+the first two columns give the two endpoints of an edge.
+
+We treat both graphs as undirected and unweighted,
+merge duplicate edges and drop self-loops. The
+synthetic dataset has a third column, but it only
+contains ones, so ignoring it changes nothing.
+
+The adjacency matrix $A$ is defined as
+
+\begin{equation}
+A_{ij} =
+\begin{cases}
+1, & \text{if nodes } i \text{ and } j
+     \text{ are connected},\\
+0, & \text{otherwise}.
+\end{cases}
+\end{equation}
+
+We store $A$ in Compressed Sparse Row (CSR) format to
+save memory. The diagonal degree matrix $D$ is
+
+\begin{equation}
+D_{ii} = \sum_{j=1}^{n} A_{ij}.
+\end{equation}
+
+\subsection{Laplacian and Normalized Affinity Matrix}
+
+The unnormalized graph Laplacian is
+
+\begin{equation}
+L = D-A.
+\end{equation}
+
+The number of times zero appears as an eigenvalue of
+$L$ equals the number of connected components in the
+graph.
+
+The NJW algorithm works with the normalized affinity
+matrix
+
+\begin{equation}
+S = D^{-1/2} A D^{-1/2}.
+\end{equation}
+
+We call it $S$ to keep it apart from the Laplacian $L$.
+
+\subsection{Fiedler Vector}
+
+The Fiedler vector is the eigenvector of $L$ that
+belongs to its second-smallest eigenvalue. If a
+connected graph has two well-separated communities,
+the signs of its entries give a good first guess at
+the split.
+
+This breaks down when zero is a repeated eigenvalue.
+The eigenvectors for a repeated eigenvalue are not
+unique, and one Fiedler vector cannot pick out all
+the communities on its own.
+
+\subsection{Selection of the Number of Clusters}
+
+We sort the eigenvalues of the normalized affinity
+matrix in descending order,
+
+\begin{equation}
+\mu_1 \geq \mu_2 \geq \cdots \geq \mu_n,
+\end{equation}
+
+and define the eigengap between neighbours as
+
+\begin{equation}
+g_i = \mu_i-\mu_{i+1}.
+\end{equation}
+
+The number of clusters is the position of the largest
+gap:
+
+\begin{equation}
+K = \underset{1 \leq i \leq 10}
+         {\operatorname{arg\,max}}\;g_i.
+\end{equation}
+
+We look at the first eleven eigenvalues of each graph,
+which gives ten candidate gaps. This is a heuristic.
+It does not guarantee the best number of clusters.
+
+\subsection{K-Eigenvector Algorithm}
+
+Our implementation follows the algorithm of
+Ng et al.~\cite{ng2001}. Starting from $S$:
+
+\begin{enumerate}
+    \item Compute the $K$ largest eigenvalues of $S$
+    and their orthonormal eigenvectors.
+
+    \item Stack the eigenvectors as columns of the
+    embedding matrix $X \in \mathbb{R}^{n \times K}$:
+
+    \begin{equation}
+        X = [x_1,x_2,\ldots,x_K].
+    \end{equation}
+
+    \item Scale each row of $X$ to unit length:
+
+    \begin{equation}
+        Y_{ij} =
+        \frac{X_{ij}}
+        {\sqrt{\sum_{r=1}^{K}X_{ir}^{2}}}.
+    \end{equation}
+
+    \item Run K-means with $K$ clusters on the rows
+    of $Y$.
+
+    \item Give each node of the graph the cluster of
+    its row.
+\end{enumerate}
+
+K-means runs with 20 initializations and a fixed
+random seed of 42, so the results can be reproduced.
+We do not use scikit-learn's built-in spectral
+clustering function.
+
+% --------------------------------------------------
+\section{Implementation}
+
+The code is split into modules so each part can be
+tested on its own.
+
+\begin{table}[H]
+\centering
+\caption{Source code organization.}
+\begin{tabular}{ll}
+\toprule
+\textbf{File} & \textbf{Purpose}\\
+\midrule
+\code{data_loader.py} &
+Dataset loading and inspection\\
+
+\code{graph_analysis.py} &
+Graph matrix construction\\
+
+\code{spectral_analysis.py} &
+Eigenvalues, eigenvectors and eigengaps\\
+
+\code{spectral_clustering.py} &
+NJW clustering and evaluation\\
+
+\code{visualization.py} &
+Generation of figures\\
+
+\code{main.py} &
+Execution of the complete workflow\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The graph matrices are built and stored as sparse
+matrices. For the eigendecomposition we use a dense
+symmetric solver, since both datasets have fewer than
+500 nodes. The dense solver also copes well with
+repeated eigenvalues.
+
+Above 500 nodes the code switches to the sparse
+symmetric solver \code{eigsh}. The eigenvectors from
+the spectral analysis step are passed straight to the
+clustering step, so nothing is decomposed twice.
+
+% --------------------------------------------------
+\section{Dataset Description}
+
+Table~\ref{tab:datasets} lists the properties of both
+graphs after preprocessing.
+
+\begin{table}[H]
+\centering
+\caption{Graph properties after preprocessing.}
+\label{tab:datasets}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Property} &
+\textbf{Example 1} &
+\textbf{Example 2}\\
+\midrule
+Input rows          & 2196     & 2418\\
+Nodes               & 241      & 100\\
+Undirected edges    & 923      & 1209\\
+Duplicate rows      & 350      & 0\\
+Self-loops          & 0        & 0\\
+Graph density       & 0.031916 & 0.244242\\
+Minimum degree      & 1        & 15\\
+Maximum degree      & 28       & 33\\
+Average degree      & 7.6598   & 24.1800\\
+Connected components & 4       & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Example 1 is much sparser than Example 2. It also
+falls apart into four disconnected components, while
+Example 2 is a single connected component.
+
+% --------------------------------------------------
+\section{Results}
+
+\subsection{Example 1: Physicians' Network}
+
+The four smallest eigenvalues of the Laplacian are
+zero up to numerical precision, and the fifth is about
+0.426174. So the graph has four connected components.
+
+The affinity matrix agrees. Its four
+largest eigenvalues are all one, and the next one is
+0.832323. The largest gap is therefore
+
+\begin{equation}
+g_4 = 1-0.832323 = 0.167677,
+\end{equation}
+
+which gives $K=4$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.49\textwidth]
+    {example1/laplacian_spectrum.png}
+    \hfill
+    \includegraphics[width=0.49\textwidth]
+    {example1/affinity_spectrum.png}
+    \caption{Laplacian spectrum (left) and normalized
+    affinity spectrum (right) for Example 1.}
+    \label{fig:example1_spectrum}
+\end{figure}
+
+The four clusters have 117, 41, 48 and 35 nodes. All
+923 edges stay inside a cluster; not a single edge
+runs between two clusters.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]
+    {example1/adjacency_matrices.png}
+    \caption{Original and reordered adjacency
+    matrices for Example 1.}
+    \label{fig:example1_adjacency}
+\end{figure}
+
+In Figure~\ref{fig:example1_adjacency} the four
+diagonal blocks are easy to see. They are already
+there in the original node order, which follows the
+components. Reordering by cluster keeps the same four
+blocks.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[height=4.6cm]
+    {example1/fiedler_vector.png}
+    \hfill
+    \includegraphics[height=4.6cm]
+    {example1/communities.png}
+    \caption{Sorted Fiedler vector (left) and detected
+    communities (right) for Example 1.}
+    \label{fig:example1_communities}
+\end{figure}
+
+The sorted Fiedler vector is exactly zero on 206 nodes
+and then jumps to a constant 0.169 on the remaining 35.
+That value is $1/\sqrt{35}$, so the vector is simply a
+normalized indicator of the 35-node component and says
+nothing about the other three. This happens because zero
+has multiplicity four here: the solver can return any
+basis of the null space, and no single vector in it can
+separate all four components.
+
+The clustering matches the connected components
+exactly, with an Adjusted Rand Index (ARI) of 1.0.
+
+Four components fit the description of the data as
+physicians from four towns. We cannot check which
+cluster is which town, though, because the edge list
+has no town labels.
+
+% --------------------------------------------------
+\subsection{Example 2: Synthetic Network}
+
+The synthetic graph has only one zero eigenvalue in
+its Laplacian, so the whole graph is connected.
+
+The second and third Laplacian eigenvalues are
+3.906537 and 14.159049. That large jump points to two
+communities inside the graph.
+
+On the affinity side, the two largest eigenvalues are
+1.000000 and 0.834428, and the third drops to 0.289340.
+The largest gap is
+
+\begin{equation}
+g_2 \approx 0.545089,
+\end{equation}
+
+so we take $K=2$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.49\textwidth]
+    {example2/laplacian_spectrum.png}
+    \hfill
+    \includegraphics[width=0.49\textwidth]
+    {example2/affinity_spectrum.png}
+    \caption{Laplacian spectrum (left) and normalized
+    affinity spectrum (right) for Example 2.}
+    \label{fig:example2_spectrum}
+\end{figure}
+
+Spectral clustering splits the graph into two
+communities of 45 and 55 nodes.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]
+    {example2/adjacency_matrices.png}
+    \caption{Original and reordered adjacency
+    matrices for Example 2.}
+    \label{fig:example2_adjacency}
+\end{figure}
+
+In the original order the adjacency matrix shows no
+clear blocks. Once the nodes are sorted by cluster,
+two dense blocks appear on the diagonal. The entries
+left outside them are the edges between the two
+communities.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[height=4.6cm]
+    {example2/fiedler_vector.png}
+    \hfill
+    \includegraphics[height=4.6cm]
+    {example2/communities.png}
+    \caption{Sorted Fiedler vector (left) and detected
+    communities (right) for Example 2.}
+    \label{fig:example2_communities}
+\end{figure}
+
+The sorted Fiedler vector jumps sharply at about the
+55th node, where it changes sign. Splitting the nodes by
+that sign gives 55 negative and 45 positive entries, and
+this split is identical to the NJW result (ARI 1.0).
+On this graph the Fiedler vector alone is enough to
+find the two communities.
+
+Here the communities are not fully cut off from each
+other. Of the 1209 edges, 1096 lie inside a cluster
+and 113 cross between the two. The edge cut ratio is
+
+\begin{equation}
+r_{\mathrm{cut}} =
+\frac{m_{\mathrm{inter}}}{m}
+=
+\frac{113}{1209}
+\approx 0.0935.
+\end{equation}
+
+In other words, about 90.65\% of the edges fall within
+a community, so the structure is clear even though the
+graph is connected.
+
+% --------------------------------------------------
+\section{Discussion}
+
+\subsection{Comparison of Clustering Results}
+
+\begin{table}[H]
+\centering
+\caption{Comparison of spectral clustering results.}
+\label{tab:results}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Metric} &
+\textbf{Example 1} &
+\textbf{Example 2}\\
+\midrule
+Selected $K$        & 4         & 2\\
+Largest eigengap    & 0.167677  & 0.545089\\
+Zero eigenvalues    & 4         & 1\\
+Cluster sizes       & 117, 41, 48, 35 & 45, 55\\
+Intra-cluster edges & 923       & 1096\\
+Inter-cluster edges & 0         & 113\\
+Edge cut ratio      & 0.0000    & 0.0935\\
+Internal edges (\%) & 100.00    & 90.65\\
+Component ARI       & 1.0000    & N/A\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two datasets test different situations. Example 1
+is four separate components, and spectral clustering
+recovers them exactly. Example 2 is one connected graph
+with two dense communities inside it.
+
+Of the two, the synthetic graph is the better test.
+Looking at connected components alone would not find
+its communities. For both datasets, the eigengap and
+the reordered adjacency matrices agree with the chosen
+number of clusters.
+
+\subsection{Why the Method Works}
+
+If a graph has $K$ separate components, $S$ is block
+diagonal and has eigenvalue 1 exactly $K$ times, once
+per component. The top $K$ eigenvectors then span the
+same space as the $K$ component indicator vectors. The
+solver may return any rotation of that basis, but all
+nodes of one component still get parallel rows in $X$.
+After row normalization those rows land on the same
+point in $Y$, and the $K$ points are orthogonal to each
+other. K-means cannot miss clusters that far apart,
+which is why Example 1 is recovered exactly whatever
+basis the solver returns.
+
+A connected graph like Example 2 is a small change to
+this ideal case. The few edges between communities pull
+the second eigenvalue below one (0.834 here)
+and spread the points in $Y$ a little. The points still
+form two tight groups, so K-means separates them easily.
+
+\subsection{Size of the Eigengap}
+
+One result looks backwards at first. Example 1 has no
+edges between clusters but the smaller gap (0.168),
+while Example 2 has 113 crossing edges and the larger
+gap (0.545). The reason is that the gap also depends
+on what happens inside the clusters. In a disconnected
+graph the spectrum of $S$ is the union of the spectra of
+its components. The fifth eigenvalue of Example 1,
+0.832, is the second eigenvalue of the 41-node
+component, which means this component has a fairly
+clear split of its own. Example 2's communities have no
+such internal structure, so its third eigenvalue drops
+to 0.289. The eigengap therefore measures how much
+stronger the $K$-cluster structure is than any finer
+one. It is not a direct measure of how well the
+clusters are separated.
+
+\subsection{Validation}
+
+The program checks the following while it runs:
+
+\begin{itemize}
+    \item the adjacency matrix is symmetric;
+    \item its diagonal is zero;
+    \item every row of the Laplacian sums to zero;
+    \item the normalized affinity matrix is symmetric;
+    \item the degrees add up to twice the number of
+    edges;
+    \item the affinity eigenpairs and the Fiedler
+    eigenpair satisfy the eigenvalue equation;
+    \item every row of the spectral embedding has unit
+    length;
+    \item K-means returns the requested number of
+    clusters.
+\end{itemize}
+
+All checks passed on both datasets. We also ran the
+program on both datasets together and on each one
+separately, and got the same clusters each time.
+
+\subsection{Computational Efficiency}
+
+In CSR format the adjacency matrix needs roughly
+$\mathcal{O}(n+m)$ storage, compared with
+$\mathcal{O}(n^2)$ for a dense matrix, where $n$ is the
+number of nodes and $m$ the number of undirected edges.
+
+Dense symmetric eigendecomposition costs
+$\mathcal{O}(n^3)$ time in general, which is fine for
+graphs this small. On larger graphs the sparse solver
+only computes the few eigenpairs it needs, at the top
+or bottom of the spectrum.
+
+Building the matrices and normalizing the rows are
+done with vectorized NumPy operations instead of Python
+loops. The graph layout in the figures is only for
+display and has no effect on the clustering.
+
+\subsection{Limitations}
+
+We only search the first ten eigengaps, so the method
+cannot pick more than ten communities automatically.
+
+For disconnected graphs the Fiedler vector is hard to
+interpret, since a repeated zero eigenvalue makes the
+eigenvectors non-unique.
+
+The synthetic dataset comes without ground-truth
+labels. We could therefore not measure classification
+accuracy and had to judge the clusters by their
+spectral properties, adjacency patterns and edge cuts.
+
+Finally, the code assumes undirected, unweighted
+graphs. Directed or weighted graphs would need extra
+preprocessing, and so would isolated nodes, which give
+zero-norm rows in the spectral embedding.
+
+% --------------------------------------------------
+\section{Conclusion}
+
+We implemented the Ng--Jordan--Weiss spectral
+clustering algorithm and ran it on both datasets.
+
+The physicians' network split into four communities
+with no edges between them. The synthetic graph split
+into two communities of 45 and 55 nodes, with about
+90.65\% of its edges inside a community.
+
+The eigengaps, the Laplacian eigenvalues, the Fiedler
+vectors and the reordered adjacency matrices all point
+to the same partitions. Spectral clustering handled
+both cases: separate components in the first graph
+and communities inside a connected graph in the second.
+
+% --------------------------------------------------
+\section{Reproducibility and Execution}
+
+We tested the code with Python 3.14.5 and the package
+versions listed in \code{requirements.txt}.
+
+The datasets can be downloaded from the course Canvas
+page (you may need to log in):
+
+\begin{itemize}
+    \item \href{https://canvas.kth.se/courses/65339/files/10847669/download?download_frd=1}{Download example1.dat}
+
+    \item \href{https://canvas.kth.se/courses/65339/files/10847821/download?download_frd=1}{Download example2.dat}
+\end{itemize}
+
+They are not included in the submission. Put both
+files in the \code{data/} directory and install the
+dependencies:
+
+\begin{verbatim}
+pip install -r requirements.txt
+\end{verbatim}
+
+From the project root, run the full analysis with
+
+\begin{verbatim}
+python main.py
+\end{verbatim}
+
+or process one dataset at a time:
+
+\begin{verbatim}
+python main.py data/example1.dat
+python main.py data/example2.dat
+\end{verbatim}
+
+The figures are saved to \code{outputs/example1/} and
+\code{outputs/example2/}.
+
+
+% --------------------------------------------------
+\begin{thebibliography}{9}
+
+\bibitem{ng2001}
+A.~Y. Ng, M.~I. Jordan, and Y.~Weiss.
+\newblock On Spectral Clustering: Analysis and
+an Algorithm.
+\newblock \emph{Advances in Neural Information
+Processing Systems}, vol.~14, 2001.
+\newblock Available at:
+\url{https://ai.stanford.edu/~ang/papers/nips01-spectral.pdf}.
+
+\end{thebibliography}
+
+\end{document}
