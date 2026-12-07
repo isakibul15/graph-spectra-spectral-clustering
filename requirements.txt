@@ -1,6 +1,5 @@
-numpy
-scipy
-matplotlib
-networkx
-scikit-learn
-pandas
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+networkx==3.7
+scikit-learn==1.9.1
