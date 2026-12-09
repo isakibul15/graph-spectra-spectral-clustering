@@ -1,3 +1,5 @@
+"""NJW clustering step and evaluation of the result."""
+
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,7 @@ from src.spectral_analysis import analyze_spectrum
 
 
 def spectral_clustering(eigenvectors, k):
+    # X: top-k eigenvectors of S as columns.
     X = eigenvectors[:, :k]
     norms = np.linalg.norm(X, axis=1, keepdims=True)
 
@@ -19,6 +22,7 @@ def spectral_clustering(eigenvectors, k):
     # NJW row normalization.
     Y = X / norms
 
+    # Cluster the rows of Y; row i is the label of node i.
     model = KMeans(n_clusters=k, n_init=20, random_state=42)
     labels = model.fit_predict(Y)
 
@@ -29,6 +33,7 @@ def spectral_clustering(eigenvectors, k):
 
 
 def evaluate_clustering(A, labels):
+    # Edges whose endpoints fall in different clusters (each counted twice).
     row, col = A.nonzero()
     cut_edges = np.count_nonzero(labels[row] != labels[col]) // 2
 
@@ -40,6 +45,7 @@ def evaluate_clustering(A, labels):
 
     count, components = connected_components(A, directed=False)
 
+    # For disconnected graphs, compare clusters with connected components.
     if count > 1:
         ari = adjusted_rand_score(components, labels)
         print(f"Component agreement (ARI): {ari:.4f}")
