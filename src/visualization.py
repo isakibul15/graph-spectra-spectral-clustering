@@ -1,3 +1,5 @@
+"""Plots of spectra, Fiedler vector, adjacency matrices and communities."""
+
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -22,6 +24,7 @@ def plot_spectrum(lap_values, aff_values, k, output):
         fig, ax = plt.subplots(figsize=(7, 4))
         ax.plot(np.arange(1, len(values) + 1), values, "o-")
 
+        # Mark the chosen K on the affinity spectrum.
         if name == "affinity":
             ax.axvline(k + 0.5, linestyle="--", label=f"K = {k}")
             ax.legend()
@@ -36,6 +39,7 @@ def plot_spectrum(lap_values, aff_values, k, output):
 def plot_fiedler(fiedler, output):
     fig, ax = plt.subplots(figsize=(7, 4))
 
+    # Sorted entries; jumps indicate cluster boundaries.
     ax.plot(np.sort(fiedler))
     ax.axhline(0, color="gray", linestyle="--")
     ax.set(
