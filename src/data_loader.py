@@ -1,3 +1,5 @@
+"""Load comma-separated edge lists."""
+
 from pathlib import Path
 
 import numpy as np
@@ -9,11 +11,13 @@ def load_edge_list(file_path):
     if data.size == 0 or data.shape[1] < 2:
         raise ValueError(f"Invalid edge list: {file_path}")
 
+    # Only the first two columns (source, target) are used.
     edges = data[:, :2]
     return data, edges, np.unique(edges)
 
 
 def inspect_dataset(file_path):
+    """Print basic statistics of the raw edge list."""
     data, edges, nodes = load_edge_list(file_path)
 
     ordered = np.unique(edges, axis=0)
