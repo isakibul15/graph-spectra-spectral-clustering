@@ -1,3 +1,5 @@
+"""Run the NJW spectral clustering pipeline on each dataset."""
+
 import argparse
 from pathlib import Path
 
@@ -8,6 +10,7 @@ from src.visualization import visualize
 
 
 def run(file_path, output_dir):
+    # Graph -> spectrum -> clustering -> figures.
     _, A, _, L, S = analyze_graph(file_path)
     lap, fiedler, aff, vectors, k = analyze_spectrum(L, S)
 
