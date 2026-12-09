@@ -1,3 +1,5 @@
+"""Build the adjacency, Laplacian and normalized affinity matrices."""
+
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ from src.data_loader import load_edge_list
 
 
 def build_adjacency(edges, nodes):
+    # Map node IDs to 0..n-1 matrix indices.
     indices = np.searchsorted(nodes, edges)
     row, col = indices.T
 
@@ -28,6 +31,7 @@ def build_adjacency(edges, nodes):
 def build_matrices(A):
     degrees = np.asarray(A.sum(axis=1)).ravel()
     D = diags(degrees)
+    # Unnormalized Laplacian L = D - A.
     L = D - A
 
     # Avoid division by zero for isolated nodes.
@@ -38,6 +42,7 @@ def build_matrices(A):
     )
 
     D_inv = diags(inv_sqrt)
+    # NJW normalized affinity S = D^(-1/2) A D^(-1/2).
     S = D_inv @ A @ D_inv
 
     return D, L, S, degrees
@@ -61,6 +66,7 @@ def analyze_graph(file_path):
     print(f"Connected components: {count}")
     print(f"Component sizes: {np.bincount(labels)}")
 
+    # Sanity checks on the constructed matrices.
     assert (A != A.T).nnz == 0
     assert np.all(A.diagonal() == 0)
     assert np.allclose(L.sum(axis=1), 0)
