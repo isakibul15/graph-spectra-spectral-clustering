@@ -1,3 +1,5 @@
+"""Eigen-decomposition, Fiedler vector and choice of K."""
+
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ from src.graph_analysis import analyze_graph
 
 
 def eigenpairs(matrix, count=11, largest=False):
+    """Return the `count` smallest (or largest) eigenpairs, sorted."""
     n = matrix.shape[0]
     count = min(count, n)
 
@@ -30,6 +33,7 @@ def eigenpairs(matrix, count=11, largest=False):
 
 
 def estimate_clusters(eigenvalues):
+    # Eigengap heuristic: K is where the drop between eigenvalues is largest.
     gaps = eigenvalues[:-1] - eigenvalues[1:]
     return int(np.argmax(gaps) + 1), gaps
 
@@ -38,11 +42,13 @@ def analyze_spectrum(L, S):
     lap_values, lap_vectors = eigenpairs(L)
     aff_values, aff_vectors = eigenpairs(S, largest=True)
 
+    # Number of zero Laplacian eigenvalues = number of connected components.
     components = np.count_nonzero(
         np.isclose(lap_values, 0, atol=1e-8)
     )
 
     k, gaps = estimate_clusters(aff_values)
+    # Fiedler vector: eigenvector of the second smallest Laplacian eigenvalue.
     fiedler = lap_vectors[:, 1]
 
     print("\nLaplacian eigenvalues:")
